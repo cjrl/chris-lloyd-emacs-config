@@ -1,13 +1,13 @@
 #+PROPERTY: header-args :results none
 
-* Lean Config 
+* Lean Config
 ** Base Packages
-We are using a fork of a fork ("ultronozm/lean4-mode") of a fork
-("bustercopley/lean4-mode:eglot") of "leanprover-community/lean4-mode".
-
-We are using this fork for the two features:
-- Hover docs in info mode
-- Flymake warning buffer `flymake-show-buffer-diagnostics`
+We use our own fork, =cjrl/lean4-mode= (branch =main=). It builds on the
+Eglot port (bustercopley → ultronozm → ghseeli) and adds:
+- hover docs in the info buffer (widget mode) without re-connecting on every refresh
+- full diagnostics in the flymake buffer (`flymake-show-buffer-diagnostics`)
+- `lean4-server-arguments`, `lean4-lake-build`, `lean4-lake-cache-get`
+- a test suite: =make test= in the fork's checkout
 
 This uses eglot instead of lsp-mode.
 
@@ -17,73 +17,63 @@ This uses eglot instead of lsp-mode.
   (use-package lean4-mode
     :commands lean4-mode
     :straight (lean4-mode :type git :host github
-  			;; :repo "ultronozm/lean4-mode"
-  	             	  :branch "copilot/fix-truncated-flymake-messages"	
-  			;; :branch "copilot/add-double-checkmark-lean4-mode"	
-  			:repo "ghseeli/lean4-mode"		
-  			:files ("*.el" "data"))
+                          :repo "cjrl/lean4-mode"
+                          :branch "main"
+                          :files ("*.el" "data"))
+    :custom
+    (lean4-info-plain nil)                            ; widget goals with hover docs
+    (lean4-server-arguments '("-M" "24000" "-j" "12")) ; 24 GB, 12 threads
+    ;; \< and \<< insert a bracket pair with point inside (these used to
+    ;; be yasnippets); \<> \<<>> \[[]] \norm \ceil \floor are built in.
+    (lean4-abbrev-user-abbreviations '(("<" . "⟨$CURSOR⟩")
+                                       ("<<" . "⟪$CURSOR⟫")))
     :config
-    (setq lean4-info-plain nil))
-
+    (add-hook 'lean4-mode-hook
+              (lambda () (setq-local compile-command "lake build "))))
 #+END_SRC
 
-We use eldoc-box for the hover docs.
+** Eglot and compilation tuning
+
+Lean's server is chatty (progress notifications on every keystroke), so we
+don't log its traffic. Servers are shut down when their last buffer closes,
+which frees the (large) memory a Lean server holds. Lake prints ANSI colors,
+which we render in every compilation buffer.
+
+#+BEGIN_SRC emacs-lisp
+  (with-eval-after-load 'eglot
+    (setq eglot-events-buffer-config '(:size 0 :format full)
+          eglot-autoshutdown t))
+
+  (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter)
+#+END_SRC
+
+** Hover docs
+
+We use eldoc-box for hover docs: mouse hover in Lean buffers and the goal
+buffer, no popup that follows point.
 
 #+BEGIN_SRC emacs-lisp
   (use-package eldoc-box
-    :config
-    (eldoc-box-hover-at-point-mode 1))
-  (add-hook 'lean4-mode-hook #'eldoc-box-hover-at-point-mode)
+    :hook ((lean4-mode lean4-info-mode) . eldoc-box-hover-mode))
+
+  ;; The *Lean Goal* buffer is a magit-section buffer.
+  (add-hook 'magit-section-mode-hook
+            (lambda ()
+              (when (string-match-p "\\*Lean" (buffer-name))
+                (eldoc-box-mouse-mode 1))))
 #+END_SRC
+
 ** Custom Commands
 
-#+begin_src emacs-lisp
-(defun mathlib4-run-ci-checks ()
-  "Run lake build, style checks, and environment linters for the current Lean file, 
-displaying results in a bottom-docked compilation buffer."
-  (interactive)
-  (unless (buffer-file-name)
-    (error "This buffer is not visiting a file!"))
-  
-  (let* ((filepath (buffer-file-name))
-         (raw-root (locate-dominating-file filepath "lakefile.lean"))
-         
-         (_ (unless raw-root 
-              (error "Could not find lakefile.lean in any parent directory!")))
-              
-         (project-root (expand-file-name raw-root))
-         (rel-path (file-relative-name filepath project-root))
-         
-         (module (replace-regexp-in-string 
-                  "/" "." 
-                  (file-name-sans-extension rel-path)))
-         
-         (cmd (format "cd %s && lake build && lake exe lint-style && lake exe runLinter %s"
-                      (shell-quote-argument project-root)
-                      (shell-quote-argument module))))
-    
-    (let ((display-buffer-alist
-           '(("\\*compilation\\*"
-              (display-buffer-reuse-window display-buffer-at-bottom)
-              (window-height . 0.3)))))
-      
-      ;; Run the command
-      (compile cmd))))
-#+end_src
+`lean-toggle-check`, `lean-toggle-eval` and `mathlib4-run-ci-checks` live in
+[[file:lisp/cjrl-lean.el]] so they can be unit-tested (=make test= in
+=~/.emacs.d=).
 
 #+begin_src emacs-lisp
-(defun lean-refresh-mathlib ()
-  "Kill running Lean processes and fetch the latest mathlib cache for the current project."
-  (interactive)
-  (let* ((root (or (locate-dominating-file default-directory "lakefile.lean")
-                   (locate-dominating-file default-directory "lean-toolchain")
-                   default-directory))
-         (default-directory root))
-    (message "Stopping Lean processes...")
-    (shell-command "killall lean")
-    
-    (message "Fetching mathlib cache in project root: %s" root)
-    (async-shell-command "lake exe cache get" "*lean-cache-get*")))
+  (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
+  (autoload 'lean-toggle-check "cjrl-lean" nil t)
+  (autoload 'lean-toggle-eval "cjrl-lean" nil t)
+  (autoload 'mathlib4-run-ci-checks "cjrl-lean" nil t)
 #+end_src
 
 ** Keybindings
@@ -92,94 +82,82 @@ Using `evil-mode` vim-style key bindings.
 
 #+begin_src emacs-lisp
   (my-leader-def 'lean4-mode-map
+    "l b" 'lean4-lake-build
     "l c" 'lean-toggle-check
     "l e" 'lean-toggle-eval
     "l l" 'lean4-toggle-info
-    "l r" 'lean-refresh-mathlib
+    "l r" 'lean4-lake-cache-get
+    "l R" 'lean4-restart-server
+    "l d" 'lean4-refresh-file-dependencies
+    "l s" 'lean-search
+    "l n" 'lean-search-natural-language
+    "l f" 'lean4-info-toggle-filter
+    "l t" 'lean4-info-goto-type-definition
+    "l k" 'lean4-describe-input
+    "l i" 'lean4-infoview-toggle
     "c" 'mathlib4-run-ci-checks
-    "?" 'lsp-ui-doc-mode)
+    "?" 'eldoc-box-help-at-point)
 #+end_src
 
-**** `jk` normal mode fix 
+** The VS Code infoview
 
-Lean4-mode uses quail to replace LaTeX-like symbols \alpha with the
-unicode equivalents. This interferes with key-chored mode which also
-uses quail under the hood. This function adds jk directly to the quail
-map in lean4-mode so that jk keeps working. 
+=SPC l i= opens the infoview VS Code uses (recursive hovers, goal diffs,
+traces, "Try this" buttons, widgets), hosted by lean4-mode. Without
+xwidgets it opens in a Chrome app window; there, and in an xwidget buffer,
+=j=/=k= move over terms, =K= hovers (again for nested hovers), =q= closes,
+=gd= goes to the definition, =y= copies.
 
-#+begin_src emacs-lisp :lexical t 
-  (defun quail-jk (key idx) 
-    (let ((curpos (point)))
-      (quail-delete-region)
-      (evil-normal-state)
-      (run-at-time 0.0002 nil (lambda () (goto-char (- curpos (if (bolp) 1 2)))))
-      (throw 'quail-tag nil)))
+To show it inside Emacs, rebuild Emacs with xwidgets:
+[[file:scripts/rebuild-emacs-xwidgets.sh]] (applies the upstream fix that
+lets Emacs 30 use current WebKitGTK, then =--with-xwidgets=).
 
-  (defun my-ensure-key-chord-wins ()
-    "Force key-chord to be the primary input-method-function."
-    (when (derived-mode-p 'lean4-mode)
-      (setq-local input-method-function #'key-chord-input-method)))
+** Search (Loogle / LeanSearch)
 
-  (defun my-lean-key-chord-fix ()
-    "Force key-chord to take over input-method-function in Lean."
-    ;; We use a tiny delay to ensure Lean's own input-method setup is finished
-    (run-with-idle-timer 0.1 nil
-  		       (lambda ()
-  			 (add-hook 'post-command-hook #'my-ensure-key-chord-wins nil t)
-  			 (when (derived-mode-p 'lean4-mode)
-  			   (key-chord-mode -1) ; Toggle off
-  			   (key-chord-mode 1)))))
+Private package at =cjrl/lean-search=. Run =M-x lean-search-setup-loogle= once
+from the mathlib checkout to build the local Loogle.
 
-  (add-hook 'lean4-mode-hook #'my-lean-key-chord-fix)
+#+begin_src emacs-lisp
+  (use-package lean-search
+    :straight (lean-search :type git :host github :repo "cjrl/lean-search"
+                          :files ("*.el" "scripts"))
+    :commands (lean-search lean-search-loogle lean-search-natural-language
+               lean-search-setup-loogle))
 #+end_src
 
+** Unicode input and completion
 
-** Symbol Completion
+lean4-mode turns =\alpha= into =α= as you type (VS Code style, see
+=lean4-abbrev-mode=). It doesn't use an input method, so evil states and
+key-chord's =jk= work without workarounds, and =\al…= completions (with
+their symbols) come through company-capf. =SPC l k= shows how to type the
+symbol at point.
 
-We create a custom company-mode backend for lean symbol completion. 
+Company handles completion; eglot stays out of it.
 
-#+begin_src emacs-lisp :lexical t 
-  (add-hook 'lean4-mode-hook
-            (lambda ()
-              (setq-local yas-fallback-behavior 'return-nil)
-              (add-hook 'post-self-insert-hook
-  		      (lambda ()
-  			;; If the character just typed is a "word" char or part of a symbol
-  			;; and it follows a backslash, try to expand.
-  			(when (and (bound-and-true-p yas-minor-mode)
-  				   (looking-back "\\\\[^ \t\n]+" (line-beginning-position)))
-  			  (yas-expand)))
-                        nil t)))
-
+#+begin_src emacs-lisp :lexical t
   (setq eglot-stay-out-of '(company))
 
-  (use-package company-math)
-
   (defun my-lean4-company-setup ()
-    "Set up company backends for Lean4 after mode initialization."
-    (setq-local company-backends
-                '(company-math-symbols-unicode
-    		company-keywords
-                  (company-capf company-dabbrev)))
+    "Set up company backends for Lean 4."
+    (setq-local company-backends '((company-capf company-dabbrev)))
     (setq-local company-minimum-prefix-length 2))
 
-  ;; Apply AFTER lean4-mode sets up
-  (add-hook 'lean4-mode-hook #'my-lean4-company-setup)
+  (add-hook 'lean4-mode-hook
+            (lambda ()
+              (my-lean4-company-setup)
+              (aggressive-indent-mode -1)))
+#+end_src
 
-  ;; If that doesn't work, use advice to force it after eglot starts
-  (advice-add 'eglot-ensure :after
-              (lambda (&rest _)
-                (when (derived-mode-p 'lean4-mode)
-                  (my-lean4-company-setup))))
+** Goal overlays and eldoc icebox (czm)
 
+#+begin_src emacs-lisp :lexical t
   (use-package czm-lean4
     :straight (czm-lean4 :type git :host github
-        		       :repo "ultronozm/czm-lean4.el"))
+                         :repo "ultronozm/czm-lean4.el"))
 
-  (add-hook 'lean4-mode-hook
-        	  (lambda ()
-    	    (advice-add 'lean4-info-buffer-redisplay :around #'czm-lean4-info-buffer-redisplay)
-    	    (advice-add 'lean4-info-buffer-redisplay :after #'czm-lean4--goal-overlay-update-adapter)))
+  (with-eval-after-load 'lean4-info
+    (advice-add 'lean4-info-buffer-redisplay :around #'czm-lean4-info-buffer-redisplay)
+    (advice-add 'lean4-info-buffer-redisplay :after #'czm-lean4--goal-overlay-update-adapter))
 
   (defun czm-add-lean4-eldoc ()
     (when (with-current-buffer eldoc-icebox-parent-buffer
@@ -198,53 +176,4 @@ We create a custom company-mode backend for lean symbol completion.
     (eldoc-icebox-post-display . shrink-window-if-larger-than-buffer)
     (eldoc-icebox-post-display . czm-lean4-fontify-buffer)
     (eldoc-icebox-post-display . czm-add-lean4-eldoc))
-
-
-  (with-eval-after-load 'lean4-mode
-    (defun lean4-indent-line ()
-      "Lean 4 indent line function.
-  If point is at the end of the current indentation, use `lean4-eri-indent';
-  or if point is before that position, move it there; or do nothing, to allow
-  tab completion (if configured)."
-      (let ((cur-column (current-column))
-            (cur-indent (current-indentation)))
-        (cond 
-         ;; New blank line: use previous line's indent
-         ((and (= cur-column 0) 
-               (= cur-indent 0)
-               (looking-at "^[[:space:]]*$"))
-  	(let ((prev-indent (save-excursion
-                               (forward-line -1)
-                               (current-indentation))))
-            (when (> prev-indent 0)
-              (indent-line-to prev-indent))))
-         
-         ((= cur-column cur-indent)
-  	(lean4-eri-indent))
-         ((< cur-column cur-indent)
-  	(move-to-column cur-indent))))))
-
-  (add-hook 'lean4-mode-hook
-            (lambda ()
-              ;; 1. Disable aggressive-indent-mode
-              (aggressive-indent-mode -1)
-              
-              ;; 2. Enable eldoc-box hover (mouse) mode
-              (eldoc-box-hover-mode 1)
-              
-              ;; 3. Disable eldoc-box hover-at-point mode
-              (eldoc-box-hover-at-point-mode -1)))
-
-  (add-hook 'lean4-info-mode-hook
-  	  (lambda ()
-  	    (eldoc-box-hover-mode 1)
-  	    (eldoc-box-hover-at-point-mode -1)))
-
-  ;; For goal buffer - only apply to Lean-related magit-section buffers
-  (add-hook 'magit-section-mode-hook
-  	  (lambda ()
-  	    ;; Only configure if this is a Lean buffer
-  	    (when (string-match-p "\\*Lean" (buffer-name))
-  	      (eldoc-box-mouse-mode 1)
-  	      (eldoc-box-hover-at-point-mode -1))))
 #+end_src

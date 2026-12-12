@@ -35,10 +35,9 @@
 
 
 (org-babel-load-file "~/.emacs.d/config.org")
+(org-babel-load-file "~/.emacs.d/lean.org")
 
-;; Lean4 Performance Configuration for High-End Machines
-;; Optimized for 32GB RAM + powerful GPU
-;; Place this in your init.el or load it separately
+;; Performance settings (Lean-specific settings live in lean.org).
 
 ;;; ============================================================================
 ;;; EMACS CORE PERFORMANCE SETTINGS
@@ -104,39 +103,6 @@
   ;; (setq lsp-enable-on-type-formatting t)
   ;; (setq lsp-enable-indentation t))
   )
-;;; ============================================================================
-;;; LEAN4-MODE SPECIFIC SETTINGS
-;;; ============================================================================
-
-;; (setq lean4-extra-arguments '("-M" "24000" "-j" "12"))
-
-(with-eval-after-load 'lean4-mode
-  ;; Increase Lean server memory limits
-  ;; Lean uses LEAN_MEMORY environment variable (in MB)
-  ;; (setenv "LEAN_MEMORY" "8192") ; 8GB for Lean server
-  
-  ;; Number of parallel worker threads (use more on powerful machines)
-  ;; (setenv "LEAN_THREADS" "8") ; Adjust based on your CPU cores
-
-  ;; (setenv "LEAN_MEMORY" "16000")  ;; 16GB in MB
-  ;; (setenv "LEAN_THREADS" "8"))
-  (setq lean4-memory-limit 24000)
-  
-  ;; Aggressive info buffer updates
-  ;; (setq lean4-info-window-height-fraction 0.3)
-  ;; (setq lean4-idle-delay 0.1) ; Update goal buffer very quickly
-  
-  ;; Enable all Lean4 features
-  ;; (setq lean4-show-lake-env-when-opening-files t)
-  
-  ;; Increase typeinfo delay
-  ;; (setq lean4-typeinfo-delay 0.1) ; Show type info quickly
-  
-  ;; LSP settings specific to Lean4
-  (setq lsp-lean4-lake-env-timeout 60) ; Give lake more time
-  (setq lsp-lean4-server-log-level "warning") ; Reduce logging overhead
-  )
-
 ;;; ============================================================================
 ;;; COMPANY-MODE PERFORMANCE SETTINGS
 ;;; ============================================================================
@@ -211,18 +177,6 @@
 ;; (setq bidi-inhibit-bpa t)
 
 ;;; ============================================================================
-;;; LEAN4 ADDITIONAL TWEAKS
-;;; ============================================================================
-
-;; If you're using eglot instead of lsp-mode, use these:
-;; (with-eval-after-load 'eglot
-;;   (add-to-list 'eglot-server-programs
-;;                '(lean4-mode . ("lake" "serve" "--")))
-;;   (setq eglot-events-buffer-size 0) ; Disable events buffer for performance
-;;   (setq eglot-sync-connect nil)
-;;   (setq eglot-autoshutdown t))
-
-;;; ============================================================================
 ;;; NATIVE COMPILATION (if using Emacs 28+)
 ;;; ============================================================================
 
@@ -233,62 +187,15 @@
   (setq native-comp-speed 2)) ; Maximum optimization
 
 ;;; ============================================================================
-;;; LEAN-SPECIFIC LAKE/BUILD SETTINGS
-;;; ============================================================================
-
-;; Set additional environment variables for maximum Lean performance
-(setenv "LEAN_CC" "clang") ; Use clang if available (often faster)
-(setenv "LEAN_CXX" "clang++")
-
-;; If you want Lean to use more aggressive compilation
-;; (setenv "LEAN_OPTS" "-Dpp.deepTerms=true -Dpp.deepTypes=true")
-
-;;; ============================================================================
 ;;; DEBUGGING HELPERS
 ;;; ============================================================================
 
 ;; Uncomment these to diagnose performance issues:
 ;; (setq lsp-log-io t) ; Log all LSP communication
-;; (setq lean4-server-log-level "trace") ; Maximum Lean logging
+;; (setq eglot-events-buffer-config (quote (:size 2000000 :format full))) ; log Lean traffic
 
 ;; Add this to see GC statistics
 ;; (setq garbage-collection-messages t)
-
-;;; ============================================================================
-;;; HOOK EXAMPLE
-;;; ============================================================================
-
-;; Example hook to ensure settings are applied when opening Lean files
-(add-hook 'lean4-mode-hook
-          (lambda ()
-            ;; (lsp-deferred)
-            ;; Ensure company is active
-            (company-mode 1)
-            ;; Local performance settings
-	    ))
-
-(with-eval-after-load 'lean4-mode
-  (defun lean4--server-cmd ()
-    "Return Lean server command with memory and thread limits."
-    (condition-case nil
-	(if (string-version-lessp 
-	     (car (process-lines (lean4-get-executable "lake") "--version")) 
-	     "3.1.0")
-	    ;; Old lake or no lake: use lean --server directly
-	    `(,(lean4-get-executable lean4-executable-name) 
-	      "--server" 
-	      "-M" ,(number-to-string lean4-memory-limit)
-	      "-j" "12")
-	  ;; New lake: use lake serve with -- to pass args to lean server
-	  `(,(lean4-get-executable "lake") 
-	    "serve" 
-	    "--"
-	    "-M" ,(number-to-string lean4-memory-limit)
-	    "-j" "12"))
-      (error `(,(lean4-get-executable lean4-executable-name) 
-	       "--server" 
-	       "-M" ,(number-to-string lean4-memory-limit)
-	       "-j" "12")))))
 
 (defun lsp-booster--advice-json-parse (old-fn &rest args)
   "Try to parse bytecode instead of json."
