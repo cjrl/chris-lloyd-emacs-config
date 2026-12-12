@@ -6,9 +6,14 @@
 # Emacs 30 refuses WebKitGTK >= 2.41.92 (they abort with hardware
 # acceleration in xwidgets' off-screen windows).  Upstream fixed this on
 # master in 4e855f90d1 ("xwidgets: re-enable with newer webkit2gtk",
-# bug#80728); the patch next to this script is that commit.  The build
-# happens in a git worktree (~/src/emacs-xwidgets), so ~/src/emacs is left
-# as it is.
+# bug#80728); xwidgets-newer-webkit.patch is that commit.
+#
+# With a working GPU (e.g. NVIDIA), WebKit's DMA-BUF renderer still aborts
+# in those windows; xwidgets-dmabuf.patch (local, not upstream) makes
+# Emacs use the shared-memory renderer instead.
+#
+# The build happens in a git worktree (~/src/emacs-xwidgets), so
+# ~/src/emacs is left as it is.
 #
 # Needs these development packages (the only step needing sudo):
 #   sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev \
@@ -21,22 +26,34 @@ SRC=$HOME/src/emacs
 BUILD=$HOME/src/emacs-xwidgets
 PREFIX=$HOME/.local
 HERE=$(cd "$(dirname "$0")" && pwd)
-PATCH="$HERE/xwidgets-newer-webkit.patch"
+PATCHES=("$HERE/xwidgets-newer-webkit.patch" "$HERE/xwidgets-dmabuf.patch")
 OLD_EMACS=/usr/local/bin/emacs
 
 if [ ! -d "$BUILD" ]; then
     git -C "$SRC" worktree add --detach "$BUILD" HEAD
 fi
 cd "$BUILD"
-if git apply --reverse --check "$PATCH" 2>/dev/null; then
-    echo "== Patch already applied"
-else
-    git apply "$PATCH"
-fi
+for patch in "${PATCHES[@]}"; do
+    if git apply --reverse --check "$patch" 2>/dev/null; then
+        echo "== Already applied: $(basename "$patch")"
+    else
+        echo "== Applying $(basename "$patch")"
+        git apply "$patch"
+    fi
+done
 [ -x configure ] || ./autogen.sh
 
-echo "== Configuring (defaults, as before, plus xwidgets) into $PREFIX"
-./configure --prefix="$PREFIX" --with-xwidgets
+# Native compilation needs the gcc whose libgccjit headers are installed
+# (the default gcc may be newer).
+jit=$(ls /usr/lib/gcc/x86_64-linux-gnu/*/include/libgccjit.h 2>/dev/null | head -1)
+CC_FOR_JIT=gcc
+if [ -n "$jit" ]; then
+    v=$(basename "$(dirname "$(dirname "$jit")")")
+    command -v "gcc-$v" >/dev/null && CC_FOR_JIT="gcc-$v"
+fi
+
+echo "== Configuring (defaults, as before, plus xwidgets) into $PREFIX, CC=$CC_FOR_JIT"
+CC=$CC_FOR_JIT ./configure --prefix="$PREFIX" --with-xwidgets
 
 echo "== Building"
 make -j"$(nproc)"

@@ -1,0 +1,22 @@
+Subject: xwidgets: use WebKit's shared-memory renderer
+
+WebKitGTK 2.42+ renders through DMA-BUF when a GPU is usable, which
+aborts in xwidgets' off-screen windows (seen with NVIDIA drivers).
+Set WEBKIT_DISABLE_DMABUF_RENDERER=1 before WebKit starts, unless the
+user already set it.  Local patch (not upstream).
+
+diff --git a/src/xwidget.c b/src/xwidget.c
+--- a/src/xwidget.c
++++ b/src/xwidget.c
+@@ -333,6 +333,11 @@
+   if (EQ (xw->type, Qwebkit))
+     {
+       block_input ();
++      /* WebKitGTK 2.42 and later render web content through DMA-BUF
++	 when a GPU is usable.  That path aborts in the off-screen
++	 windows xwidgets use (seen with NVIDIA drivers), so use the
++	 shared-memory renderer instead, unless the user set this.  */
++      g_setenv ("WEBKIT_DISABLE_DMABUF_RENDERER", "1", FALSE);
+       WebKitSettings *settings;
+       WebKitWebContext *webkit_context = webkit_web_context_get_default ();
+ 
