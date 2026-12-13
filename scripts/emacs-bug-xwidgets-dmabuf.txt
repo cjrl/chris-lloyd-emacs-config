@@ -1,0 +1,85 @@
+To: bug-gnu-emacs@gnu.org
+Subject: xwidgets: Emacs aborts on X error GLXBadWindow when WebKitGTK uses its DMA-BUF renderer
+
+(Draft for M-x report-emacs-bug, which adds the system details; or send
+by mail to bug-gnu-emacs@gnu.org.)
+
+Creating any xwidget aborts Emacs when WebKitGTK uses its DMA-BUF
+renderer, which it does when a GPU is usable (here an NVIDIA RTX 3080
+with the proprietary driver).
+
+Recipe, from emacs -Q, in an Emacs built with xwidgets:
+
+  (xwidget-webkit-browse-url "data:text/html,<h1>hello</h1>")
+
+Expected: the page is shown.
+Actual: Emacs aborts (SIGABRT) during make-xwidget.
+
+The abort is Emacs's X error handler.  While Fmake_xwidget unblocks
+input, WebKit's DMA-BUF renderer sends a GLX request on Emacs's display
+connection that the server rejects, and x_error_quitter treats the
+untrapped error as fatal:
+
+  X error: request_code 149 (GLX), minor_code 32 (X_GLXDestroyWindow),
+           error_code 168 (GLX error base 156 + 12 = GLXBadWindow)
+
+  #5  emacs_abort () at sysdep.c:2391
+  #6  x_connection_closed (...) at xterm.c:26937
+  #7  x_error_quitter (display=..., event=...) at xterm.c:27125
+  #8  x_error_handler (display=..., event=...) at xterm.c:27090
+  #9  _XError () at libX11.so.6
+  ...
+  #13 XPending () at libX11.so.6
+  #14 ??? () at libgdk-3.so.0
+  ...
+  #17 g_main_context_iteration () at libglib-2.0.so.0
+  #18 gtk_main_iteration () at libgtk-3.so.0
+  #19 XTread_socket (...) at xterm.c:25769
+  #20 gobble_input () at keyboard.c:7919
+  ...
+  #25 unblock_input () at keyboard.c:8206
+  #26 Fmake_xwidget (...) at xwidget.c:467
+
+WebKitGTK's own switch avoids it: with WEBKIT_DISABLE_DMABUF_RENDERER=1
+in Emacs's environment, WebKit uses its shared-memory renderer and the
+page is shown.  Conversely, WEBKIT_DISABLE_DMABUF_RENDERER=0 brings the
+abort back on a build that sets it.  Setting the variable from Lisp with
+setenv is too late, since WebKit reads the process environment.
+
+This seems related to the reason for 4e855f90d1 ("xwidgets: re-enable
+with newer webkit2gtk", bug#80728): xwidgets' off-screen windows do not
+support hardware acceleration, and the DMA-BUF renderer is still used
+after webkit_settings_set_hardware_acceleration_policy (..._NEVER).
+
+A minimal fix that works here is to choose the shared-memory renderer
+before WebKit starts, leaving a value the user set alone:
+
+--- a/src/xwidget.c
++++ b/src/xwidget.c
+@@ -333,6 +333,11 @@
+   if (EQ (xw->type, Qwebkit))
+     {
+       block_input ();
++      /* WebKitGTK 2.42 and later render web content through DMA-BUF
++	 when a GPU is usable.  That path aborts in the off-screen
++	 windows xwidgets use (seen with NVIDIA drivers), so use the
++	 shared-memory renderer instead, unless the user set this.  */
++      g_setenv ("WEBKIT_DISABLE_DMABUF_RENDERER", "1", FALSE);
+       WebKitSettings *settings;
+       WebKitWebContext *webkit_context = webkit_web_context_get_default ();
+
+(An alternative would be to trap X errors around WebKit's
+initialization, but that would only hide the failed request, and the
+renderer would presumably still not work in the off-screen window.)
+
+Tested on:
+- Emacs 30.2.50, emacs-30 branch at 948c4f7, with 4e855f90d1 backported
+  (it applies cleanly) and built --with-xwidgets (GTK3, X11).  Master has
+  the same code path in Fmake_xwidget, but I have not run master itself.
+- WebKitGTK 2.52.6 (webkit2gtk-4.1), Ubuntu 26.04.
+- NVIDIA GeForce RTX 3080, driver 580.196.07 (open kernel module).
+- Wayland session (niri), Emacs running on X11 through xwayland-satellite.
+
+While the NVIDIA kernel module and libraries were mismatched (so the GPU
+was unusable), WebKit fell back to software rendering and xwidgets
+worked; the abort appeared once the driver worked again.
