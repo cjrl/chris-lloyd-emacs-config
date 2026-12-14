@@ -111,6 +111,19 @@ To show it inside Emacs, rebuild Emacs with xwidgets:
 [[file:scripts/rebuild-emacs-xwidgets.sh]] (applies the upstream fix that
 lets Emacs 30 use current WebKitGTK, then =--with-xwidgets=).
 
+** Semantic highlighting
+
+The Lean server classifies tokens and lean4-mode colours them.
+Solarized gives local names the same blue as declaration names; make
+hypotheses and bound variables cyan instead, so they stand apart from
+what is being defined and from library constants.
+
+#+begin_src emacs-lisp
+  (with-eval-after-load 'lean4-semantic
+    (set-face-attribute 'lean4-semantic-variable-face nil
+                        :foreground "#2aa198"))
+#+end_src
+
 ** Search (Loogle / LeanSearch)
 
 Private package at =cjrl/lean-search=. Run =M-x lean-search-setup-loogle= once
