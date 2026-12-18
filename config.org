@@ -1026,7 +1026,8 @@ a file in Dropbox. These functions allow easy access to that computer.
 *** Company
 #+BEGIN_SRC emacs-lisp
   (use-package company
-    :custom
+    :demand t
+    :config
     (setq company-idle-delay 0)
     (add-to-list 'company-backends 'company-elisp)
     (global-company-mode))
