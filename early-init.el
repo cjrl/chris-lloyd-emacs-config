@@ -11,6 +11,11 @@
 (push '(vertical-scroll-bars) default-frame-alist)
 
 
+;; Let niri size the window. Otherwise setting the font later in startup makes
+;; Emacs grow its window to keep the same number of lines, past the screen.
+(setq frame-inhibit-implied-resize t
+      frame-resize-pixelwise t)
+
 (setq frame-title-format "")
 (add-to-list 'default-frame-alist '(drag-internal-border . t))
 (add-to-list 'default-frame-alist '(internal-border-width . 5))

@@ -2,7 +2,7 @@
 
 * Lean Config
 ** Base Packages
-We use our own fork, =cjrl/lean4-mode= (branch =main=). It builds on the
+We use our own fork, =cjrl/lean4-mode= (branch =evil-mode=). It builds on the
 Eglot port (bustercopley → ultronozm → ghseeli) and adds:
 - hover docs in the info buffer (widget mode) without re-connecting on every refresh
 - full diagnostics in the flymake buffer (`flymake-show-buffer-diagnostics`)
@@ -18,7 +18,7 @@ This uses eglot instead of lsp-mode.
     :commands lean4-mode
     :straight (lean4-mode :type git :host github
                           :repo "cjrl/lean4-mode"
-                          :branch "main"
+                          :branch "evil-mode"
                           :files ("*.el" "data"))
     :custom
     (lean4-info-plain nil)                            ; widget goals with hover docs
@@ -49,12 +49,13 @@ which we render in every compilation buffer.
 
 ** Hover docs
 
-We use eldoc-box for hover docs: mouse hover in Lean buffers and the goal
-buffer, no popup that follows point.
+No popup follows the cursor (`eldoc-box-hover-mode' showed one in the top
+right corner). Docs show on request with the leader key `?' (a popup at
+point), and on mouse hover in the goal buffer.
 
 #+BEGIN_SRC emacs-lisp
   (use-package eldoc-box
-    :hook ((lean4-mode lean4-info-mode) . eldoc-box-hover-mode))
+    :commands eldoc-box-help-at-point)
 
   ;; The *Lean Goal* buffer is a magit-section buffer.
   (add-hook 'magit-section-mode-hook
