@@ -1,6 +1,13 @@
 ;; -*- lexical-binding: t; -*-
 (setq package-enable-at-startup nil)
 
+;; pdf-tools loads package.el itself, which makes straight warn about duplicate
+;; packages.  There are none: ~/.emacs.d/elpa holds only signing keys.
+(require 'warnings)
+(add-to-list 'warning-suppress-log-types '(straight package))
+;; Only errors open the *Warnings* window; milder ones are just logged there.
+(setq warning-minimum-level :error)
+
 (defvar bootstrap-version)
 (let ((bootstrap-file
        (expand-file-name
