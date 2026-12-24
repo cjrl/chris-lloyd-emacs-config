@@ -1105,7 +1105,11 @@ Here we change the basic look and feel.
     		  (mouse-menu-bar-map)
     		(mouse-menu-major-mode-map)))))
 
-    (set-face-attribute 'default nil :height 140)
+    (set-face-attribute 'default nil :family "DejaVu Sans Mono" :height 160)
+    ;; Fallbacks for math symbols DejaVu Sans Mono lacks
+    (set-fontset-font t 'mathematical "Noto Sans Math" nil 'append)
+    (dolist (script '(mathematical symbol))
+      (set-fontset-font t script "JuliaMono" nil 'prepend))
 
     (scroll-bar-mode -1)
     (tool-bar-mode -1)
@@ -1113,7 +1117,11 @@ Here we change the basic look and feel.
   (use-package solarized-theme
     :straight t
     :config
-    (load-theme 'solarized-dark t))
+    (load-theme 'solarized-dark t)
+    ;; Brighter text and comments than stock Solarized
+    (set-face-attribute 'default nil :foreground "#b8c4c4")
+    (dolist (f '(font-lock-comment-face font-lock-comment-delimiter-face))
+      (set-face-attribute f nil :foreground "#93a1a1")))
 
     ;; (use-package solarized-theme
     ;; 	     :init (progn (load-theme 'solarized-dark t)))
