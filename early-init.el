@@ -19,7 +19,7 @@
 (setq frame-title-format "")
 (add-to-list 'default-frame-alist '(drag-internal-border . t))
 (add-to-list 'default-frame-alist '(internal-border-width . 5))
-;; (add-to-list 'default-frame-alist '(undecorated . t))
+(add-to-list 'default-frame-alist '(undecorated . t))
 ;; If you are on Linux/GTK, you might also want to hide the tool-bar explicitly:
 (when (fboundp 'tool-bar-mode)
   (tool-bar-mode -1))
