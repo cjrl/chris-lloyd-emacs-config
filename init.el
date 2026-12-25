@@ -1,4 +1,31 @@
 ;; -*- lexical-binding: t; -*-
+
+;; early-init.el keeps the first frame hidden.  An X window is black until
+;; Emacs paints it, so give it the theme's background before showing it.
+(when (display-graphic-p)
+  (unwind-protect
+      (ignore-errors
+        (call-process (expand-file-name "scripts/x-window-background.py"
+                                        user-emacs-directory)
+                      nil nil nil
+                      (frame-parameter nil 'outer-window-id) "002b36"))
+    (make-frame-visible))
+
+  ;; Then draw nothing until startup is over, so the mode line and the theme
+  ;; appear once, finished, rather than changing shape along the way.
+  (unless init-file-debug
+    (setq inhibit-redisplay t)
+    (defun my-reveal-frame (&rest _)
+      "Start drawing; also called early if Emacs needs to ask something."
+      (when inhibit-redisplay
+        (setq inhibit-redisplay nil)
+        (remove-hook 'minibuffer-setup-hook #'my-reveal-frame)
+        (redraw-display)))
+    (add-hook 'window-setup-hook #'my-reveal-frame 90)
+    (add-hook 'minibuffer-setup-hook #'my-reveal-frame)
+    ;; In case startup stops and waits for anything else.
+    (run-with-timer 12 nil #'my-reveal-frame)))
+
 (setq package-enable-at-startup nil)
 
 ;; pdf-tools loads package.el itself, which makes straight warn about duplicate

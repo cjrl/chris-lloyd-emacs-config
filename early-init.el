@@ -6,6 +6,12 @@
 (defun display-startup-echo-area-message ()
   (message ""))
 
+;; Open in the Solarized colors, instead of white until the theme has loaded.
+(push '(background-color . "#002b36") initial-frame-alist)
+(push '(foreground-color . "#b8c4c4") initial-frame-alist)
+;; Stay hidden until init.el has given the window that background too.
+(push '(visibility . nil) initial-frame-alist)
+
 (push '(tool-bar-lines . 0) default-frame-alist)
 (push '(menu-bar-lines . 0) default-frame-alist)
 (push '(vertical-scroll-bars) default-frame-alist)
