@@ -38,10 +38,7 @@
 ;; something listed here turns up: then delete it from the list.
 
 (defconst config-test-missing-commands
-  '(my-goto-defn-split                  ; g o
-    counsel-dash counsel-dash-at-point  ; SPC D, SPC d: not installed
-    org-roam org-roam-find-file org-roam-switch-to-buffer ; SPC r …: likewise
-    org-roam-graph-show org-roam-insert
+  '(counsel-dash counsel-dash-at-point  ; SPC D, SPC d: not installed
     haskell-evil-open-below haskell-evil-open-above ; haskell-mode: likewise
     haskell-process-load-file)
   "Commands that keys are bound to although nothing defines them.")
@@ -228,7 +225,21 @@ use-package catches such errors, so init.el itself still loads."
      "SPC o"   'my-evil-org-insert-heading-after
      "SPC T"   'org-todo
      "SPC e"   'org-edit-special
-     "SPC c b" 'org-babel-execute-src-block)))
+     "SPC c b" 'org-babel-execute-src-block
+     ;; Ours, not evil-org-mode's.
+     "g h"     'outline-up-heading
+     "g j"     'org-forward-heading-same-level
+     "g k"     'org-backward-heading-same-level
+     "g l"     'outline-next-visible-heading
+     "g J"     'my-org-hide-current-body)))
+
+(ert-deftest config-keys-magit ()
+  "N opens Forge in Magit, directly and from the menu."
+  (config-test-in-mode #'magit-status-mode ""
+    (config-test-should-bind "N"     'forge-dispatch
+                             "SPC m" 'magit-status))
+  (should (eq (plist-get (cdr (transient-get-suffix 'magit-dispatch "N")) :command)
+              'forge-dispatch)))
 
 (ert-deftest config-keys-dired ()
   "Evil's dired keys work, and SPC is the leader there too."
@@ -286,6 +297,25 @@ use-package catches such errors, so init.el itself still loads."
   (config-test-in-mode #'text-mode "word\n"
     (execute-kbd-macro (kbd "y s i w )"))
     (should (equal (buffer-string) "( word )\n"))))
+
+(ert-deftest config-press-go ()
+  "g o shows a definition in another window; the cursor stays put."
+  (config-test-in-mode #'emacs-lisp-mode "(recentf-mode 1)\n"
+    (delete-other-windows)
+    (search-forward "(recentf")
+    (let ((window (selected-window)) (place (point)))
+      (execute-kbd-macro (kbd "g o"))
+      (should (eq (selected-window) window))
+      (should (= (point) place))
+      (should (= (count-windows) 2))
+      (should (string-prefix-p "recentf.el" (buffer-name (window-buffer (next-window)))))))
+  ;; In Lean, it is the same as gD.
+  (config-test-in-mode #'lean4-mode "example : True := trivial\n"
+    (let (called)
+      (cl-letf (((symbol-function 'lean4-show-definition-other-window)
+                 (lambda () (interactive) (setq called t))))
+        (execute-kbd-macro (kbd "g o")))
+      (should called))))
 
 (ert-deftest config-press-lean-toggle ()
   (config-test-in-mode #'lean4-mode "Nat.succ\n"

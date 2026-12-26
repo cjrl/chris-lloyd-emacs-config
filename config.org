@@ -333,6 +333,17 @@ setup above; =g ?= shows Dirvish's own menu.
 
   ;; (define-key evil-insert-state-map (kbd "<escape>") nil)
 
+  (defun my-goto-defn-split ()
+    "Show the definition of the name at point in another window.
+  The cursor stays where it is, as with `gD' in Lean files."
+    (interactive)
+    (if (derived-mode-p 'lean4-mode)
+        (lean4-show-definition-other-window)
+      (let ((name (xref-backend-identifier-at-point (xref-find-backend))))
+        (unless name (user-error "No name at point"))
+        (save-selected-window
+          (xref-find-definitions-other-window name)))))
+
   (general-define-key
    :keymaps 'normal
    "z =" 'mk-flyspell-correct-previous
@@ -753,23 +764,18 @@ pdfs.
     "O" 'my-evil-org-insert-heading-before
     "." 'my-evil-org-insert-subheading
     "p" 'org-toggle-latex-fragment
-    "rr" 'org-roam
-    "rf" 'org-roam-find-file
-    "rb" 'org-roam-switch-to-buffer
-    "rg" 'org-roam-graph-show
-    "ri" 'org-roam-insert
     "cb" 'org-babel-execute-src-block)
 
     (setq org-confirm-babel-evaluate nil)
   
-  (general-define-key
-   :states 'normal
-   :keymaps 'org-mode-map
-   "g k"  'org-backward-heading-same-level
-   "g j"  'org-forward-heading-same-level
-   "g h" 'outline-up-heading
-   "g l" 'outline-next-visible-heading
-   "g J" 'my-org-hide-current-body)
+  ;; In evil-org-mode's own map, because its keys win over org-mode-map's.
+  (with-eval-after-load 'evil-org
+    (evil-define-minor-mode-key 'normal 'evil-org-mode
+      "gk" 'org-backward-heading-same-level
+      "gj" 'org-forward-heading-same-level
+      "gh" 'outline-up-heading
+      "gl" 'outline-next-visible-heading
+      "gJ" 'my-org-hide-current-body))
 #+end_src
 
 *** Elisp
@@ -984,6 +990,10 @@ LaTeX markup when checking syntax.
     ;; of them without asking (answer no there; `N b' checks out one PR).
     (setq forge-add-pullreq-refspec 'ask)
     :config
+    ;; evil-collection makes `N' search backwards in Magit, and moves the
+    ;; menu entry that Forge puts its own next to.
+    (evil-define-key* 'normal magit-mode-map "N" 'forge-dispatch)
+    (transient-insert-suffix 'magit-dispatch "'" '("N" "Forge" forge-dispatch))
     ;; The status buffer lists only my open pull requests.  Forge's filters
     ;; all have to match, so "mine or awaiting my review" isn't possible:
     ;; for review requests use `N m' then `-r' (reviewer), or the full list.
