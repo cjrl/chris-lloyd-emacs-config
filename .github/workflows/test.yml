@@ -26,7 +26,7 @@ jobs:
       # lean4-mode's own CI tests the infoview, which is slow and needs Chrome.
       SMOKE_INFOVIEW: "no"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The configuration names ~/.emacs.d in places, so it has to live there.
       - name: Put the configuration in ~/.emacs.d
@@ -44,7 +44,7 @@ jobs:
       # Ready-made CI builds of Emacs can't open windows, so build one.
       - name: Cache Emacs
         id: emacs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.EMACS_PREFIX }}
           key: emacs-gtk-${{ env.EMACS_VERSION }}-ubuntu-24.04
@@ -69,8 +69,9 @@ jobs:
 
       # Keyed on the lock file: straight never moves a package it already has
       # to another version, so an older cache would test the wrong ones.
-      - name: Cache Emacs packages
-        uses: actions/cache@v4
+      - name: Cached Emacs packages
+        id: packages
+        uses: actions/cache/restore@v6
         with:
           path: |
             straight/repos
@@ -80,8 +81,30 @@ jobs:
           restore-keys: |
             straight-${{ env.EMACS_VERSION }}-${{ hashFiles('straight/versions/default.el') }}-
 
+      # Packages come from about 130 repositories on several hosts, so one
+      # refused download shouldn't fail the run: go on from where it stopped.
+      - name: Install Emacs packages
+        run: |
+          for wait in 30 90 0; do
+            make install && exit 0
+            echo "::warning::Installing the packages failed; trying again in $wait s"
+            sleep $wait
+          done
+          exit 1
+
+      # Saved before the tests, so a failing test doesn't cost a reinstall.
+      - name: Save Emacs packages
+        if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            straight/repos
+            straight/build
+            straight/build-cache.el
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+
       - run: make unit
-      - name: Whole configuration (installs the packages the first time)
+      - name: Whole configuration
         run: make config
       - name: Startup in a window
         run: make gui
@@ -96,7 +119,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Never forced: if master has commits of its own, this fails instead.

@@ -1,9 +1,13 @@
 EMACS ?= emacs
 
-.PHONY: test unit config gui smoke freeze
+.PHONY: test install unit config gui smoke freeze
 
 ## Everything: unit tests, the whole config, then Lean end to end.
 test: unit config smoke
+
+## Load the config once, which installs any missing packages.
+install:
+	$(EMACS) -Q --batch -l early-init.el -l init.el
 
 ## Unit tests for lisp/ (no config, no network, ~instant).
 unit:
