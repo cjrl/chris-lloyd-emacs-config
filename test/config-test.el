@@ -38,8 +38,7 @@
 ;; something listed here turns up: then delete it from the list.
 
 (defconst config-test-missing-commands
-  '(counsel-dash counsel-dash-at-point  ; SPC D, SPC d: not installed
-    haskell-evil-open-below haskell-evil-open-above ; haskell-mode: likewise
+  '(haskell-evil-open-below haskell-evil-open-above ; haskell-mode: not installed
     haskell-process-load-file)
   "Commands that keys are bound to although nothing defines them.")
 

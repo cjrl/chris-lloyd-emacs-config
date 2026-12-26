@@ -397,9 +397,7 @@ setup above; =g ?= shows Dirvish's own menu.
     "s b" 'sp-forward-barf-sexp
     "s F" 'sp-backward-slurp-sexp
     "s B" 'sp-backward-barf-sexp
-    "/" 'swiper-all
-    "d" 'counsel-dash-at-point
-    "D" 'counsel-dash)
+    "/" 'swiper-all)
 
   (general-define-key
    :keymaps 'ivy-mode-map
@@ -800,20 +798,12 @@ pdfs.
 The Lean configuration lives in [[file:lean.org]] (loaded from =init.el=).
 
 ** Documentation
-We will use helm together with helm-dash to view documentation in
-emacs.
-#+begin_src emacs-lisp
-  (setq helm-dash-common-docsets '("Python 2" "Haskell" "Sage" "Emacs Lisp"))
-#+end_src
-
 We will display the documentation in the eww web-browser in emacs.
 
 We set the font to match the rest of emacs instead of the font
 provided from html. We also force the browser to pop up on the left if
 possible otherwise split vertically.
 #+begin_src emacs-lisp
-  (setq counsel-dash-browser-func 'eww-browse-url)
-
   (add-hook 'eww-mode-hook 'eww-toggle-fonts)
 
   (defun eww-display+ (buf _alist)
