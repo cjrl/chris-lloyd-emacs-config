@@ -225,8 +225,9 @@
                                         user-emacs-directory))
            (lines nil)
            (lean4-infoview-display 'none))
-      (if (not (and chrome (executable-find "node") (file-exists-p driver-js)))
-          (smoke-check "infoview (skipped: no Chrome/node)" t)
+      (if (or (equal (getenv "SMOKE_INFOVIEW") "no")
+              (not (and chrome (executable-find "node") (file-exists-p driver-js))))
+          (princ "  skip infoview (SMOKE_INFOVIEW=no, or no Chrome/node)\n")
         (goto-char (point-min))
         (search-forward "exact hq")
         (goto-char (match-beginning 0))
@@ -239,8 +240,9 @@
                       (when args
                         (process-send-string driver (concat (json-serialize (append (list :cmd cmd) args)) "\n")))
                       (smoke-wait (lambda () lines))
-                      (json-parse-string (pop lines) :object-type 'plist :false-object nil))))
-          (funcall ask "ready")
+                      (when lines       ; none if Chrome didn't start
+                        (json-parse-string (pop lines) :object-type 'plist :false-object nil)))))
+          (smoke-check "headless Chrome starts" (funcall ask "ready"))
           (smoke-check "infoview shows the goals"
                        (plist-get (funcall ask "waitFor" :code "window.leanKeys && leanKeys.text().includes('hq : q')" :timeout 60000) :ok))
           (funcall ask "eval" :code "(() => { leanKeys.first(); for (let i = 0; i < 50 && leanKeys.current() !== 'q'; i++) leanKeys.next(); return leanKeys.current() })()")

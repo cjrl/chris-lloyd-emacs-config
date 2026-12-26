@@ -1,0 +1,103 @@
+name: test
+
+# Installs the configuration from nothing, with the package versions in
+# straight/versions/default.el, and runs every test.  When eglot-lean passes,
+# master moves up to it, so master is always a version that works.
+
+on:
+  push:
+    branches-ignore: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EMACS_VERSION: "30.2"
+      EMACS_PREFIX: /home/runner/emacs
+      # lean4-mode's own CI tests the infoview, which is slow and needs Chrome.
+      SMOKE_INFOVIEW: "no"
+    steps:
+      - uses: actions/checkout@v4
+
+      # The configuration names ~/.emacs.d in places, so it has to live there.
+      - name: Put the configuration in ~/.emacs.d
+        run: |
+          ln -sT "$GITHUB_WORKSPACE" ~/.emacs.d
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libgtk-3-dev libgnutls28-dev libxpm-dev libgif-dev libjpeg-dev \
+            libpng-dev libtiff-dev libncurses-dev libsqlite3-dev texinfo \
+            xvfb xauth aspell aspell-en fonts-dejavu-core
+
+      # Ready-made CI builds of Emacs can't open windows, so build one.
+      - name: Cache Emacs
+        id: emacs
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.EMACS_PREFIX }}
+          key: emacs-gtk-${{ env.EMACS_VERSION }}-ubuntu-24.04
+
+      - name: Build Emacs
+        if: steps.emacs.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfL "https://ftp.gnu.org/gnu/emacs/emacs-$EMACS_VERSION.tar.xz" | tar xJ
+          cd "emacs-$EMACS_VERSION"
+          ./configure --prefix="$EMACS_PREFIX" --with-x-toolkit=gtk3 \
+            --without-native-compilation --without-mailutils
+          make -j"$(nproc)"
+          make install
+
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          echo "$EMACS_PREFIX/bin" >> "$GITHUB_PATH"
+
+      # Keyed on the lock file: straight never moves a package it already has
+      # to another version, so an older cache would test the wrong ones.
+      - name: Cache Emacs packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            straight/repos
+            straight/build
+            straight/build-cache.el
+          key: straight-${{ env.EMACS_VERSION }}-${{ hashFiles('straight/versions/default.el') }}-${{ hashFiles('init.el', 'config.org', 'lean.org') }}
+          restore-keys: |
+            straight-${{ env.EMACS_VERSION }}-${{ hashFiles('straight/versions/default.el') }}-
+
+      - run: make unit
+      - name: Whole configuration (installs the packages the first time)
+        run: make config
+      - name: Startup in a window
+        run: make gui
+      - name: Lean, end to end
+        run: make smoke
+
+  promote:
+    name: move master up
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/eglot-lean'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Never forced: if master has commits of its own, this fails instead.
+      - run: git push origin "HEAD:refs/heads/master"

@@ -43,7 +43,7 @@ changes in the custom.el instead of appending them to the end of the
 init file.
 #+begin_src emacs-lisp
   (setq custom-file "~/.emacs.d/custom.el")
-  (load custom-file)
+  (load custom-file t)                    ; a new machine has none yet
 #+end_src
 
 *** Backups
@@ -573,7 +573,7 @@ pdfs.
       "Send buffer to sage and switch to sage buffer."
       (interactive)
       (progn
-      (caill-interactively 'sage-shell-edit:send-buffer)
+      (call-interactively 'sage-shell-edit:send-buffer)
       (call-interactively 'other-window)))
 #+end_src
 
