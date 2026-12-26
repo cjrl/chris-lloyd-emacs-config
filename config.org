@@ -204,7 +204,12 @@ tikz-diagrams, where I disabled wrapping. This function is from [[https://stacko
     :config
     ;; (setq evil-collection-setup-minibuffer 't)
     )
-  (evil-collection-init 'magit)
+  ;; `evil-want-keybinding' is nil, so a mode missing here gets plain evil
+  ;; keys in normal state (in dired, RET would only move down a line).
+  (evil-collection-init '(magit dired))
+  ;; Keep SPC as the leader in dired, instead of "next line".
+  (with-eval-after-load 'dired
+    (evil-define-key* 'normal dired-mode-map (kbd "SPC") nil))
 
     (use-package evil-args
   	:init
@@ -221,6 +226,43 @@ tikz-diagrams, where I disabled wrapping. This function is from [[https://stacko
   	(key-chord-define evil-visual-state-map  "jk" 'evil-normal-state))
 
     (use-package evil-matchit)
+#+end_src
+
+*** Dirvish
+Dirvish is dired with file previews, icons and git status. It takes over
+every dired buffer; =SPC f d= opens it full-frame with previews and
+=SPC f t= as a sidebar. The evil keys come from evil-collection's dired
+setup above; =g ?= shows Dirvish's own menu.
+#+begin_src emacs-lisp
+  (use-package nerd-icons)
+
+  (use-package dirvish
+    :init
+    (setq dired-listing-switches
+          "-l --almost-all --human-readable --group-directories-first --no-group")
+    (dirvish-override-dired-mode)
+    :config
+    (setq dirvish-attributes
+          '(vc-state subtree-state nerd-icons collapse file-time file-size)
+          dirvish-side-attributes
+          '(vc-state nerd-icons collapse file-size))
+    ;; Skip previews whose program isn't installed: Dirvish tries to run them
+    ;; anyway and shows an error.  Install one, restart, and it's back.
+    (dolist (need '((image "vipsthumbnail") (video "ffmpegthumbnailer")
+                    (audio "mediainfo") (epub "epub-thumbnailer")
+                    (archive "7z" "7zz")))
+      (unless (cl-some #'executable-find (cdr need))
+        (setq dirvish-preview-dispatchers
+              (remq (car need) dirvish-preview-dispatchers))))
+    (evil-define-key* 'normal dirvish-mode-map
+      "q" 'dirvish-quit                 ; closes the preview windows too
+      "o" 'dirvish-quicksort
+      "g?" 'dirvish-dispatch
+      (kbd "TAB") 'dirvish-subtree-toggle)
+    ;; The preview and parent-folder windows.
+    (dolist (map (list dirvish-directory-view-mode-map
+                       dirvish-special-preview-mode-map))
+      (evil-define-key* 'normal map "q" 'dirvish-quit)))
 #+end_src
 
 *** Surrounds
@@ -329,6 +371,8 @@ tikz-diagrams, where I disabled wrapping. This function is from [[https://stacko
     "<SPC>" 'avy-goto-char
     "l" 'avy-goto-line
     "f f" 'counsel-find-file
+    "f d" 'dirvish
+    "f t" 'dirvish-side
     "f r" 'counsel-recentf
     "f s" 'save-buffer
     "f S" 'write-file
@@ -922,6 +966,30 @@ LaTeX markup when checking syntax.
     :config
     ;; Refresh magit status on save
     (add-hook 'after-save-hook 'magit-after-save-refresh-status))
+
+    ;; 3. Forge: GitHub pull requests and issues inside Magit.
+    ;; In a Magit status buffer, `N' opens Forge's menu.  The first time in
+    ;; a repository, `N a' adds it; for Mathlib pick "pulling only topics
+    ;; since <date>", or it fetches every PR ever opened.  Forge uses the
+    ;; `upstream' remote if there is one, else `origin'.
+    ;; The token lives in ~/.authinfo.gpg, as
+    ;;   machine api.github.com login cjrl^forge password TOKEN
+    ;; (a classic token with the repo, user and read:org scopes).
+    (setq auth-sources '("~/.authinfo.gpg"))
+    (use-package forge
+    :straight t
+    :after magit
+    :init
+    ;; Mathlib has ~47,000 pull requests: don't add a refspec fetching all
+    ;; of them without asking (answer no there; `N b' checks out one PR).
+    (setq forge-add-pullreq-refspec 'ask)
+    :config
+    ;; The status buffer lists only my open pull requests.  Forge's filters
+    ;; all have to match, so "mine or awaiting my review" isn't possible:
+    ;; for review requests use `N m' then `-r' (reviewer), or the full list.
+    (setq forge-status-buffer-default-topic-filters
+          (forge--topics-spec :type 'pullreq :active t :state 'open
+                              :order 'newest :author "cjrl")))
     ;; (use-package diff-hl
     ;;   :config
     ;;   (add-hook 'magit-pre-refresh-hook 'diff-hl-magit-pre-refresh)

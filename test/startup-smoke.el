@@ -83,13 +83,27 @@
   (set-window-buffer (selected-window) buf)
   (with-current-buffer buf
     (smoke-check "lean4-mode active" (derived-mode-p 'lean4-mode))
+    (smoke-check "evil-lean4-mode on: `it' is a tactic, `ia' its own, not evil-args'"
+                 (and (bound-and-true-p evil-lean4-mode)
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward "exact hq")
+                        (evil-normal-state)
+                        (and (eq (key-binding ")") #'evil-lean4-forward-step)
+                             (progn (evil-operator-state)
+                                    (prog1 (eq (key-binding "ia") #'evil-lean4-inner-item)
+                                      (evil-normal-state)))
+                             (equal (seq-take (evil-lean4-inner-step 1) 2)
+                                    (list (- (point) (length "exact hq")) (point)))))))
     (smoke-check "abbreviations on, no input method in the way"
                  (and lean4-abbrev-mode (not current-input-method)
                       (not (bound-and-true-p evil-input-method))))
     (smoke-check "company backends set" (equal company-backends '((company-capf company-dabbrev))))
 
     (smoke-check "compile-command is lake build" (string-prefix-p "lake build" compile-command))
-    (smoke-check "eldoc-box hover mode" (bound-and-true-p eldoc-box-hover-mode))
+    (smoke-check "no eldoc popup follows the cursor, but it can be asked for"
+                 (and (not (bound-and-true-p eldoc-box-hover-mode))
+                      (commandp 'eldoc-box-help-at-point)))
     (smoke-check "aggressive-indent off" (not (bound-and-true-p aggressive-indent-mode)))
 
     (run-hooks 'post-command-hook)      ; eglot-ensure connects from here
