@@ -344,6 +344,25 @@ setup above; =g ?= shows Dirvish's own menu.
         (save-selected-window
           (xref-find-definitions-other-window name)))))
 
+  ;; Double-clicking a name in code does what `gd' does there; `C-o' comes back.
+  (defun my-double-click-goto-definition (event)
+    "Do what `gd' does, for the name at the mouse EVENT."
+    (interactive "e")
+    ;; The second press selected the word.
+    (when (evil-visual-state-p) (evil-exit-visual-state))
+    (mouse-set-point event)
+    (evil-set-jump)
+    (call-interactively (key-binding (kbd "g d"))))
+
+  ;; Evil is in visual state when the button comes up.  Anywhere but on a name
+  ;; in code there is no binding, so a double click still selects.
+  (define-key evil-visual-state-map [double-mouse-1]
+    '(menu-item "" my-double-click-goto-definition
+      :filter (lambda (command)
+                (and (derived-mode-p 'prog-mode)
+                     (looking-at-p "\\sw\\|\\s_")
+                     command))))
+
   (general-define-key
    :keymaps 'normal
    "z =" 'mk-flyspell-correct-previous

@@ -316,6 +316,40 @@ use-package catches such errors, so init.el itself still loads."
         (execute-kbd-macro (kbd "g o")))
       (should called))))
 
+;; Clicks as Emacs reports them, sent through evil's own mouse handling.
+(defun config-test-double-click (pos)
+  "Double-click the left button on POS in the selected window."
+  (let ((posn (list (selected-window) pos '(0 . 0) 0 nil pos)))
+    (execute-kbd-macro
+     (vector (list 'down-mouse-1 posn 1) (list 'mouse-1 posn 1)
+             (list 'double-down-mouse-1 posn 2) (list 'double-mouse-1 posn 2)))))
+
+(ert-deftest config-double-click-goes-to-definition ()
+  "Double-clicking a name in code is the same as g d on it."
+  (config-test-in-mode #'emacs-lisp-mode
+      "(defun config-test-target ())\n\n(config-test-target)\n"
+    (config-test-double-click (- (point-max) 5))
+    (should (evil-normal-state-p))
+    (should (= (line-number-at-pos) 1)))
+  ;; In Lean too, with point on the name clicked.
+  (config-test-in-mode #'lean4-mode "example : True := trivial\n"
+    (let (called)
+      (cl-letf (((symbol-function 'evil-goto-definition)
+                 (lambda () (interactive) (setq called (point)))))
+        (config-test-double-click 13))
+      (should (equal called 13)))))
+
+(ert-deftest config-double-click-selects-elsewhere ()
+  "In prose, and off any name in code, a double click still selects."
+  (config-test-in-mode #'text-mode "one two one\n"
+    (config-test-double-click 10)
+    (should (evil-visual-state-p))
+    (evil-exit-visual-state))
+  (config-test-in-mode #'emacs-lisp-mode "(one   two)\n"
+    (config-test-double-click 6)
+    (should (evil-visual-state-p))
+    (evil-exit-visual-state)))
+
 (ert-deftest config-press-lean-toggle ()
   (config-test-in-mode #'lean4-mode "Nat.succ\n"
     (execute-kbd-macro (kbd "SPC l c"))
